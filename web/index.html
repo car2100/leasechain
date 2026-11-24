@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LeaseChain · PD3 prototype</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◆</span>
+      <div>
+        <h1>LeaseChain</h1>
+        <p>Shared, verifiable vehicle-subscription contracts · PD3 prototype</p>
+      </div>
+    </div>
+    <div class="netchips" id="netchips"></div>
+  </header>
+  <div class="banner">Test environment — fictitious organizations, test BRS (Nora lab mock), no real money or credentials.</div>
+
+  <main class="layout">
+    <aside class="script">
+      <div class="script-head">
+        <h2>Demo script</h2>
+        <div class="script-actions">
+          <button id="runNext" class="primary">Run next step</button>
+          <button id="redeploy" class="ghost" title="Deploy fresh contracts and restart the story">New deployment</button>
+        </div>
+      </div>
+      <div id="steps"></div>
+      <section class="console">
+        <h3 id="consoleTitle">Output</h3>
+        <pre id="console">Select a step and press Run.</pre>
+      </section>
+    </aside>
+
+    <section class="content">
+      <nav class="tabs" role="tablist">
+        <button data-tab="contract" class="active">Contract</button>
+        <button data-tab="settlement">Settlement &amp; reconciliation</button>
+        <button data-tab="ledger">Ledger</button>
+        <button data-tab="network">Network &amp; parties</button>
+        <button data-tab="scenarios">Scenarios</button>
+      </nav>
+      <div id="tab-contract" class="tab active"></div>
+      <div id="tab-settlement" class="tab"></div>
+      <div id="tab-ledger" class="tab"></div>
+      <div id="tab-network" class="tab"></div>
+      <div id="tab-scenarios" class="tab"></div>
+    </section>
+  </main>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

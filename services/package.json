@@ -1,0 +1,22 @@
+{
+  "name": "leasechain-services",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "deploy": "node src/cli.ts deploy",
+    "demo": "node src/cli.ts demo",
+    "reconcile": "node src/cli.ts reconcile",
+    "start": "node src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "viem": "2.58.4"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}

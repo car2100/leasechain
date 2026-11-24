@@ -1,0 +1,66 @@
+name: leasechain
+
+x-node: &node
+  image: hyperledger/besu@sha256:fc1813d67d630d7660eea6ee555c01e73bfecda3e54d24f9484c1c4a52c6fcb0
+  restart: unless-stopped
+  user: "${UID_GID:-1000:1000}"
+  environment:
+    BESU_OPTS: "-Xmx768m"
+
+x-args: &args
+  - --genesis-file=/opt/besu/genesis.json
+  - --data-path=/var/lib/besu
+  - --node-private-key-file=/var/lib/besu/data/key
+  - --p2p-host=0.0.0.0
+  - --p2p-port=30303
+  - --bootnodes=${BOOTNODES}
+  - --permissions-nodes-config-file-enabled=true
+  - --permissions-nodes-config-file=/opt/besu/nodes-allowlist.toml
+  - --min-gas-price=0
+  - --revert-reason-enabled=true
+  - --host-allowlist=*
+  - --rpc-http-enabled=true
+  - --rpc-http-host=0.0.0.0
+  - --rpc-http-api=ETH,NET,WEB3,QBFT
+  - --metrics-enabled=true
+  - --metrics-host=0.0.0.0
+
+services:
+  val-leasechain:
+    <<: *node
+    container_name: lc-val-leasechain
+    command: *args
+    volumes: [./genesis.json:/opt/besu/genesis.json:ro, ./nodes-allowlist.toml:/opt/besu/nodes-allowlist.toml:ro, ./nodes/val-leasechain:/var/lib/besu]
+    networks: { lcnet: { ipv4_address: 172.29.0.11 } }
+  val-operator:
+    <<: *node
+    container_name: lc-val-operator
+    command: *args
+    volumes: [./genesis.json:/opt/besu/genesis.json:ro, ./nodes-allowlist.toml:/opt/besu/nodes-allowlist.toml:ro, ./nodes/val-operator:/var/lib/besu]
+    networks: { lcnet: { ipv4_address: 172.29.0.12 } }
+  val-fidc:
+    <<: *node
+    container_name: lc-val-fidc
+    command: *args
+    volumes: [./genesis.json:/opt/besu/genesis.json:ro, ./nodes-allowlist.toml:/opt/besu/nodes-allowlist.toml:ro, ./nodes/val-fidc:/var/lib/besu]
+    networks: { lcnet: { ipv4_address: 172.29.0.13 } }
+  val-nora:
+    <<: *node
+    container_name: lc-val-nora
+    command: *args
+    volumes: [./genesis.json:/opt/besu/genesis.json:ro, ./nodes-allowlist.toml:/opt/besu/nodes-allowlist.toml:ro, ./nodes/val-nora:/var/lib/besu]
+    networks: { lcnet: { ipv4_address: 172.29.0.14 } }
+  rpc:
+    <<: *node
+    container_name: lc-rpc
+    command: *args
+    volumes: [./genesis.json:/opt/besu/genesis.json:ro, ./nodes-allowlist.toml:/opt/besu/nodes-allowlist.toml:ro, ./nodes/rpc:/var/lib/besu]
+    networks: { lcnet: { ipv4_address: 172.29.0.15 } }
+    ports:
+      - "127.0.0.1:8645:8545"
+
+networks:
+  lcnet:
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24

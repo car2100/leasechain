@@ -1,0 +1,13 @@
+.env
+network/.env
+network/nodes/
+network/generated/
+network/genesis.json
+network/nodes-allowlist.toml
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+services/node_modules/
+services/data/
+deployments/*.json
+__pycache__/
