@@ -1,7 +1,14 @@
-FORGE ?= $(HOME)/.foundry/bin/forge
-ANVIL ?= $(HOME)/.foundry/bin/anvil
+FORGE ?= $(firstword $(wildcard $(HOME)/.foundry/bin/forge) forge)
+ANVIL ?= $(firstword $(wildcard $(HOME)/.foundry/bin/anvil) anvil)
+RPC_CHECK = curl -sf -X POST -H "content-type: application/json" --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' http://127.0.0.1:8645
 
-.PHONY: install build test network up down deploy redeploy demo dashboard reconcile scenarios anvil anvil-demo clean-chain
+.PHONY: doctor setup install build test network up down deploy redeploy demo dashboard reconcile scenarios anvil anvil-demo clean-chain
+
+doctor:
+	./scripts/doctor.sh
+
+setup: doctor install up deploy
+	@echo "ready: make dashboard  (http://127.0.0.1:4100)  or  make demo"
 
 install:
 	git submodule update --init --recursive
@@ -17,7 +24,11 @@ network:
 	./network/setup.sh
 
 up: network
-	docker compose -f network/docker-compose.yml up -d
+	UID_GID=$$(id -u):$$(id -g) docker compose -f network/docker-compose.yml up -d
+	@printf "waiting for QBFT blocks on 127.0.0.1:8645 "; \
+	for i in $$(seq 1 90); do \
+	  $(RPC_CHECK) | grep -q '"result":"0x[1-9a-f]' && { echo " ready"; exit 0; }; printf "."; sleep 2; \
+	done; echo " timed out: docker compose -f network/docker-compose.yml logs rpc"; exit 1
 
 down:
 	docker compose -f network/docker-compose.yml stop

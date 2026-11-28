@@ -27,7 +27,7 @@ Failure → detection → repair paths are listed in [docs/TRACEABILITY.md](docs
                                             ├─ gateway: relays EIP-712 signatures it cannot produce
                                             ├─ indexer: event timeline, rebuildable from the chain
                                             ├─ reconciliation: issuer ledger × legal invoices × chain
-                                            └─ Nora adapter: mock now, sandbox adapter stub (docs/NORA.md)
+                                            └─ Nora adapter: local mock or Nora sandbox API (docs/NORA.md)
                                                      │ JSON-RPC
  Hyperledger Besu 26.9 · QBFT · chainId 2026 · zero gas · node allowlist
    val-leasechain   val-operator   val-fidc   val-nora   (+ rpc node, non-validator)
@@ -71,10 +71,12 @@ docs/        traceability (white paper → code, failure paths), Nora integratio
 
 ## Status of the Nora integration
 
-The professor asked Nora Finance for a sandbox; no credentials yet. `TestBRS` + the local mock
-implement the flow described in the white paper (Pix on-ramp → authorized minter mints into the vault,
-one mint per Pix id → redemption by Pix). `NORA_MODE=sandbox` selects the adapter stub in
-`services/src/offchain.ts`, to be completed when the API documentation arrives. See [docs/NORA.md](docs/NORA.md).
+Nora Finance opened a test-only sandbox for the group. `NORA_MODE=sandbox` replaces the local issuer mock with
+`NoraSandbox` (`services/src/offchain.ts`): each payment becomes a real sandbox onramp intent, the gateway polls its
+status, finds the BRS mint on Base Sepolia and relays the same amount into the settlement vault, keyed by the Pix
+txid. Reconciliation then compares Nora's intents, the LeaseChain network and the wallet's BRS balance on Base
+Sepolia. Verified end to end against the real sandbox on 2026-11-27; redemption is still simulated locally. Setup and details:
+[docs/NORA.md](docs/NORA.md).
 
 ## Known limits
 

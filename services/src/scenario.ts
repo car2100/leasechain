@@ -4,9 +4,9 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { randomBytes } from "node:crypto";
 import { keccak256, toBytes, encodeAbiParameters, type Hex } from "viem";
-import { config, brl } from "./config.ts";
+import { config, brl, NORA_CHAINS } from "./config.ts";
 import { send, read, signTyped, client, account, loadDeployment, type TxResult } from "./chain.ts";
-import { nora, issueInvoice, tamperInvoice, dataDir, listInvoices, pixRef } from "./offchain.ts";
+import { nora, issueInvoice, tamperInvoice, dataDir, listInvoices, pixRef, pixRefToE2e, type PixPayment } from "./offchain.ts";
 import { reconcile } from "./reconcile.ts";
 import { actorByAddress } from "./state.ts";
 
@@ -55,7 +55,7 @@ const KIND_NAMES = ["None", "Delivery", "Odometer", "Maintenance", "Claim", "Ret
 function pretty(err = ""): string {
   let out = err.replace(/0x[0-9a-fA-F]{40}/g, (a) => actorByAddress(a) ?? a);
   if (out.startsWith("IssuerNotAuthorized")) out = out.replace(/, (\d+)\)$/, (_m, k) => `, ${KIND_NAMES[Number(k)] ?? k})`);
-  if (out.startsWith("DuplicatePix")) out = out.replace(/0x[0-9a-fA-F]{64}/, (h) => `"${Buffer.from(h.slice(2), "hex").toString()}"`);
+  if (out.startsWith("DuplicatePix")) out = out.replace(/0x[0-9a-fA-F]{64}/, (h) => `"${nora.ledger().pix.find((p) => pixRef(p.e2eId).toLowerCase() === h.toLowerCase())?.e2eId ?? pixRefToE2e(h as Hex)}"`);
   return out;
 }
 
@@ -103,6 +103,17 @@ async function closeAndInvoice(c: Ctx, period: bigint, log: (s: string) => void,
   log(`  legal invoice ${inv.invoice.number} issued off-chain (operator ERP), SHA-256 ${inv.hash.slice(0, 18)}…`);
   must(await send("operator", "BillingEngine", "anchorInvoice", [subId, period, inv.hash]), txs, log, "invoice hash anchored on the ledger");
   return { r, ch };
+}
+
+const SANDBOX = nora.mode === "sandbox";
+const NORA_CHAIN = NORA_CHAINS[config.noraChain] ?? { label: config.noraChain, explorer: "" };
+const noraStatus = (log: (s: string) => void) => (s: string) => log(`  Nora intent → ${s}`);
+function logNoraMint(p: PixPayment, log: (s: string) => void) {
+  if (!p.intentId) return;
+  log(`  Nora intent ${p.intentId} completed; Pix txid ${p.e2eId}`);
+  log(p.chainMintTx
+    ? `  BRS minted on ${NORA_CHAIN.label}: ${NORA_CHAIN.explorer}/tx/${p.chainMintTx}`
+    : `  BRS mint on ${NORA_CHAIN.label} not found in recent blocks (balance is still checked by reconciliation)`);
 }
 
 export const STEPS: Step[] = [
@@ -238,22 +249,29 @@ export const STEPS: Step[] = [
     },
   },
   {
-    id: "pay1", act: "4 · Payment, dispute and correction", title: "Customer pays by Pix — the issuer's mint fails", who: "customer → Nora", expect: "rejected",
-    explain: "Nora receives the reais but its minter times out (simulated). Money is at the issuer, nothing on-chain: a reconciliation case.",
+    id: "pay1", act: "4 · Payment, dispute and correction",
+    title: SANDBOX ? "Customer pays by Pix through Nora's sandbox — the relay to the vault fails" : "Customer pays by Pix — the issuer's mint fails",
+    who: SANDBOX ? "customer → Nora sandbox" : "customer → Nora", expect: "rejected",
+    explain: SANDBOX
+      ? `Nora's sandbox creates the Pix charge, simulates the payment and mints BRS on ${NORA_CHAIN.label}. The relay that credits the vault on the LeaseChain network times out (simulated): backed, but not in the vault — a reconciliation case.`
+      : "Nora receives the reais but its minter times out (simulated). Money is at the issuer, nothing on-chain: a reconciliation case.",
     async run(c, log, txs) {
       const ch: any = await read("BillingEngine", "chargeOf", [BigInt(c.subId), 1n]);
       const o = await nora.createOnRamp(Number(c.subId), 1, Number(ch.amount));
-      log(`  on-ramp ${o.id}: Pix ${brl(ch.amount)} (BR Code ${o.brCode.slice(0, 28)}…)`);
-      const { pix, txs: t } = await nora.simulatePix(o.id, Number(ch.amount), { failMint: true });
+      log(`  on-ramp ${o.id}: Pix ${brl(o.amountCents)} (BR Code ${o.brCode.slice(0, 28)}…)`);
+      const { pix, txs: t } = await nora.simulatePix(o.id, Number(ch.amount), { failMint: true, onStatus: noraStatus(log) });
       txs.push(...t);
       c.pix1 = pix.e2eId;
-      log(`  Pix ${pix.e2eId} received by issuer; mint status: ${pix.status} (${pix.lastError})`);
+      logNoraMint(pix, log);
+      log(`  Pix ${pix.e2eId} received by issuer; vault credit: ${pix.status} (${pix.lastError})`);
       const rep = await reconcile();
       for (const f of rep.findings.filter((x) => x.code === "PIX_NOT_MINTED")) log(`⚠ reconciliation: ${f.code} — ${f.message}`);
     },
   },
   {
-    id: "reconcileMint", act: "4 · Payment, dispute and correction", title: "Reconciliation retries the mint; a duplicate webhook is rejected", who: "reconciliation job + Nora", expect: "success",
+    id: "reconcileMint", act: "4 · Payment, dispute and correction",
+    title: SANDBOX ? "Reconciliation retries the relay; a duplicate delivery is rejected" : "Reconciliation retries the mint; a duplicate webhook is rejected",
+    who: SANDBOX ? "reconciliation job + Nora bridge" : "reconciliation job + Nora", expect: "success",
     explain: "Retry is safe: a Pix id can be minted only once. The issuer's duplicate webhook is executed on-chain and rejected.",
     async run(c, log, txs) {
       const rep = await reconcile({ fix: true });
@@ -344,8 +362,9 @@ export const STEPS: Step[] = [
       const { ch } = await closeAndInvoice(c, 2n, log, txs);
       const o = await nora.createOnRamp(Number(subId), 2, Number(ch.amount));
       for (const k of [1, 2]) {
-        const { pix, txs: t } = await nora.simulatePix(o.id, Number(ch.amount));
+        const { pix, txs: t } = await nora.simulatePix(o.id, Number(ch.amount), { onStatus: noraStatus(log) });
         txs.push(...t);
+        logNoraMint(pix, log);
         log(`  Pix #${k} ${pix.e2eId}: ${pix.status}`);
       }
       await waitWindow(subId, 2n, log);

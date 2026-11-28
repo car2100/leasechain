@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join, extname } from "node:path";
-import { ROOT, ACTORS, config, ensureMnemonic } from "./config.ts";
+import { ROOT, ACTORS, config, ensureMnemonic, NORA_CHAINS } from "./config.ts";
 import { loadDeployment } from "./chain.ts";
 import { network, subscriptions, events, actorsWithBalances, brsSupply } from "./state.ts";
 import { reconcile } from "./reconcile.ts";
@@ -47,7 +47,7 @@ async function state() {
     nora: nora.ledger(), invoices: listInvoices().map((i) => ({ file: i.file, hash: i.hash, ...i.invoice })),
     steps: STEPS.map(({ run: _r, ...s }) => ({ ...s, done: ctx.done?.[s.id] ?? null })),
     txlog: (ctx.txlog ?? []).slice(-60).reverse(),
-    config: { disputeWindowSeconds: config.disputeWindowSeconds, noraMode: config.noraMode },
+    config: { disputeWindowSeconds: config.disputeWindowSeconds, noraMode: config.noraMode, noraChain: NORA_CHAINS[config.noraChain] ?? null },
     validatorOrgs: ACTORS.length,
   };
 }

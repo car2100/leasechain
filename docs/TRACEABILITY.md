@@ -34,6 +34,9 @@ feedback on PD1 and PD2. Status: **done**, **simplified** (same behaviour, light
 | On-chain credit unknown to the issuer | `ORPHAN_CREDIT` | freeze, escalate to issuer |
 | BRS supply ≠ issuer reserve | `RESERVE_MISMATCH` | halt minting |
 | Redemption burned but not paid out | `PAYOUT_PENDING` | issuer pays out (auto-repair) |
+| Nora intent expires, fails or is refunded (sandbox) | status polling stops the step with the intent's status | create a new charge |
+| Nora minted on Base Sepolia but the relay to the vault failed | reconciliation `PIX_NOT_MINTED` | retry relay (safe: `DuplicatePix`) |
+| BRS credited on the LeaseChain network exceeds the wallet's BRS on Base Sepolia | `BACKING_SHORT` | halt the relay; compare Nora intents with the wallet's transfers |
 | One validator offline | network keeps finalizing (3 of 4) | restart; node re-syncs |
 
 ## White paper → implementation
@@ -54,7 +57,7 @@ feedback on PD1 and PD2. Status: **done**, **simplified** (same behaviour, light
 | §8 | No personal data on-chain; salted VIN hash; documents by hash | done | |
 | §8 | Encrypted PostgreSQL + S3 off-chain | simplified | JSON files in `services/data/` |
 | §9 | BRS minted by authorized minter per Pix into the vault, holders restricted, redemption by Pix | done (mock) | `TestBRS`, Nora mock |
-| §9 | Real Nora integration | pending | sandbox requested; `docs/NORA.md` |
+| §9 | Real Nora integration | done (sandbox) | onramp intent, status polling, mint lookup on Base Sepolia, relay into the vault, `BACKING_OK` against the wallet's Base Sepolia balance; redemption still simulated; `docs/NORA.md` |
 | §10 | EIP-712 attestations, role per event type, monotonic odometer, signed corrections, revocation | done | `AttestationRegistry` |
 | §10 | Second source for money-relevant facts (damage) | not in prototype | |
 | §11 | Replay protection (chainId, contract, nonce), ReentrancyGuard, checked arithmetic | done | `SignedActions`, vault |

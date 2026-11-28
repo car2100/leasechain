@@ -2,7 +2,7 @@ import type { Hex } from "viem";
 import { brl } from "./config.ts";
 import { loadDeployment, read } from "./chain.ts";
 import { events, subscriptions, brsSupply } from "./state.ts";
-import { nora, listInvoices, pixRefToE2e } from "./offchain.ts";
+import { nora, listInvoices, pixRef, pixRefToE2e, type Backing } from "./offchain.ts";
 
 export type Level = "ok" | "info" | "warn" | "error";
 export interface Finding { level: Level; code: string; subId?: number; period?: number; message: string; action?: string }
@@ -61,7 +61,7 @@ export async function reconcile(opts: { fix?: boolean } = {}) {
       }
       for (const cr of credits) {
         const e2e = pixRefToE2e(cr.args.pixRef as Hex);
-        const rec = pix.find((x) => x.e2eId === e2e);
+        const rec = pix.find((x) => pixRef(x.e2eId).toLowerCase() === String(cr.args.pixRef).toLowerCase());
         if (!rec) f("error", "ORPHAN_CREDIT", `on-chain credit ${brl(cr.args.amount)} with Pix id ${e2e} unknown to the issuer`, "freeze: unbacked BRS; escalate to issuer");
         else if (BigInt(rec.amountCents) !== BigInt(cr.args.amount)) f("error", "CREDIT_AMOUNT_MISMATCH", `Pix ${e2e}: issuer ${brl(rec.amountCents)} vs on-chain ${brl(cr.args.amount)}`, "escalate to issuer");
       }
@@ -95,8 +95,11 @@ export async function reconcile(opts: { fix?: boolean } = {}) {
   const supply = await brsSupply();
   const unminted = ledger.pix.filter((x) => x.status !== "MINTED").reduce((a, x) => a + x.amountCents, 0);
   const expectedReserve = Number(supply) + unminted;
+  const received = ledger.pix.reduce((a, x) => a + x.amountCents, 0);
   if (ledger.reserveCents === expectedReserve) {
-    findings.push({ level: "ok", code: "RESERVE_OK", message: `issuer reserve ${brl(ledger.reserveCents)} = BRS supply ${brl(supply)} + Pix not yet minted ${brl(unminted)}` });
+    findings.push({ level: "ok", code: "RESERVE_OK", message: nora.mode === "sandbox"
+      ? `Pix received through Nora ${brl(received)} − redemptions paid ${brl(received - ledger.reserveCents)} = ${brl(ledger.reserveCents)} = credited on-chain ${brl(supply)} + not yet credited ${brl(unminted)}`
+      : `issuer reserve ${brl(ledger.reserveCents)} = BRS supply ${brl(supply)} + Pix not yet minted ${brl(unminted)}` });
   } else {
     findings.push({ level: "error", code: "RESERVE_MISMATCH", message: `issuer reserve ${brl(ledger.reserveCents)} ≠ supply ${brl(supply)} + unminted ${brl(unminted)}`, action: "halt minting; issuer investigates" });
   }
@@ -108,6 +111,19 @@ export async function reconcile(opts: { fix?: boolean } = {}) {
   findings.push(vaultBal === expectedVault
     ? { level: "ok", code: "VAULT_OK", message: `vault holds ${brl(vaultBal)} = Σ paid − released − refunded` }
     : { level: "error", code: "VAULT_MISMATCH", message: `vault ${brl(vaultBal)} vs expected ${brl(expectedVault)}` });
+  let backing: Backing | null = null;
+  if (nora.mode === "sandbox") {
+    try {
+      backing = await nora.backing();
+    } catch (e: any) {
+      findings.push({ level: "info", code: "BACKING_UNKNOWN", message: `could not read the sandbox BRS balance: ${e.shortMessage ?? e.message}` });
+    }
+    if (backing) {
+      findings.push(backing.cents >= supply
+        ? { level: "ok", code: "BACKING_OK", message: `${brl(backing.cents)} of Nora sandbox BRS on ${backing.label} (wallet ${backing.wallet.slice(0, 10)}…) backs the ${brl(supply)} credited on the LeaseChain network` }
+        : { level: "error", code: "BACKING_SHORT", message: `only ${brl(backing.cents)} of Nora sandbox BRS on ${backing.label} for ${brl(supply)} credited on the LeaseChain network`, action: "halt the relay; compare Nora intents with the wallet's transfers" });
+    }
+  }
   const redemptions = ev.filter((e) => e.name === "RedemptionRequested");
   const pending = redemptions.filter((r) => !ledger.payouts.some((p) => p.burnTx === r.tx));
   if (pending.length) findings.push({ level: "warn", code: "PAYOUT_PENDING", message: `${pending.length} redemption(s) burned on-chain awaiting Pix payout`, action: "issuer pays out (auto-fix)" });
@@ -126,6 +142,8 @@ export async function reconcile(opts: { fix?: boolean } = {}) {
       unmintedCents: unminted,
       payoutsCents: ledger.payouts.reduce((a, x) => a + x.amountCents, 0),
       vault: vaultBal.toString(),
+      backingCents: backing ? backing.cents.toString() : null,
+      backingLabel: backing?.label ?? null,
     },
   };
 }

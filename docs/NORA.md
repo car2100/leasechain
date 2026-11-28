@@ -1,61 +1,53 @@
 # Integração com a Nora Finance (BRS)
 
-## Situação (23/11/2026)
+## Situação (27/11/2026)
 
-O Prof. Jean pediu ao Luigi (Nora) um ambiente de testes para o grupo. Ainda sem acesso. O protótipo
-funciona sem a Nora: `TestBRS` (ERC-20, 2 casas = centavos) + mock local do emissor reproduzem o fluxo
-do white paper (§9.2):
+- O Prof. Jean apresentou o grupo ao Luigi (Nora). O Luigi liberou o sandbox (somente teste, sem recurso real) e pediu foco no fluxo **Pix → mint** e na **consulta de status**.
+- Organização `INE5458` criada no painel da Nora (app.nora.finance), ambiente **Sandbox**, com API key de teste guardada só no `.env`.
+- 27/11: a Nora provisionou o whitelister da organização na Base Sepolia (`0xf8bd626b13aa5d9b05d2127c1fc179a216b9aff2`), com a carteira `0xE56A12dd637b29D93136e2b376aC9B94543c570d` como dona. A carteira foi registrada como destino dos mints (limite R$ 50.000/dia). Para ativá-la, a própria carteira assina o `grant` no whitelister (gás em ETH de teste da Base Sepolia) e o txHash vai para `POST /v2/wallets/:id/submit`.
+- 27/11: grant assinado (tx `0x550ee6a65cb917b2529beccbb5a5b6a11a46e615c18c58f76f99c1a7ef3247bb` na Base Sepolia; gás pago com ETH de teste do faucet da Coinbase). Carteira `active`/`synced`. A demo completa e o pagamento em dobro rodaram contra o sandbox real: cada Pix virou um intent concluído, com mint de BRS de teste na Base Sepolia, e a reconciliação fechou com `BACKING_OK`.
 
-1. a operadora fecha o período e a fatura → o gateway pede um **on-ramp Pix** ao emissor;
-2. o cliente paga o Pix → o emissor recebe os reais (reserva +);
-3. um **minter autorizado** chama `TestBRS.mintForPix(vault, valor, idPix, (subId, período))`; o id
-   end-to-end do Pix (32 caracteres) vira `bytes32` e só pode ser mintado uma vez;
-4. o cofre credita o período no mesmo bloco; depois da janela de disputa, divide;
-5. quem recebe BRS chama `redeem` → o emissor paga Pix para conta em nome do titular (reserva −).
+## Como o protótipo usa o sandbox
 
-Código: `services/src/offchain.ts` — interface `NoraClient`, implementações `MockNora` (ativa) e
-`NoraSandbox` (stub, `NORA_MODE=sandbox`, `NORA_BASE_URL`, `NORA_API_KEY`).
+`NORA_MODE=sandbox` troca o emissor simulado pelo adaptador `NoraSandbox` (`services/src/offchain.ts`). Os passos da demo continuam os mesmos.
 
-## O que precisamos da Nora (para o sandbox)
+1. A operadora fecha o período; o gateway cria a cobrança na Nora: `POST /v2/intents/onramp` com o valor da fatura, a carteira de destino do LeaseChain na Base Sepolia e uma `clientReference` única (`lc-<deploy>-<contrato>-<período>-…`).
+2. No sandbox ninguém paga: a Nora simula o Pix e o intent avança sozinho (`awaiting_fiat_payment → fiat_received → minting → completed`). O gateway consulta `GET /v2/intents/:id` a cada 3–10 s.
+3. Com o intent `completed`, o gateway procura na Base Sepolia a transferência de BRS de teste para a carteira (contrato `0x0000884179F857221EFC49C21BCb94af93CEB125`, 6 casas).
+4. O relay credita o mesmo valor no cofre da rede LeaseChain com `TestBRS.mintForPix`, usando o `txid` do Pix como chave. Um Pix só pode ser creditado uma vez (`DuplicatePix`).
+5. A reconciliação compara três fontes: intents concluídos na Nora, créditos na rede LeaseChain e o saldo de BRS da carteira na Base Sepolia (`BACKING_OK` / `BACKING_SHORT`).
 
-1. Credenciais de **teste** (API key de sandbox) e documentação da API REST de parceiros.
-2. Endpoint de criação de cobrança/on-ramp Pix com referência nossa (subId/período) e, no sandbox, um
-   jeito de **simular o pagamento** do Pix.
-3. **Webhook** de Pix recebido / BRS mintado, com o id end-to-end do Pix e assinatura do webhook.
-4. Onde o BRS de teste é mintado: rede de teste pública (qual? endereço do contrato?) ou possibilidade
-   de mintar para um endereço nosso. No white paper pedimos deploy nativo na nossa rede Besu; para a
-   disciplina basta qualquer testnet.
-5. Endpoint de **resgate** (burn → Pix de saída) e de consulta de reservas/supply de teste.
-6. Limitações do sandbox (valores, frequência, KYB de teste) e se podemos citar a Nora no vídeo.
+Na rede LeaseChain o `TestBRS` passa a ser um espelho 1:1 do BRS de teste mantido na Base Sepolia. O deploy nativo do BRS na rede Besu continua sendo a meta do white paper (§9).
 
-## Plano quando chegar o acesso
+Os casos de falha da demo continuam valendo: em `pay1`, a Nora conclui o mint, mas o relay até o cofre falha (simulado) e a reconciliação detecta `PIX_NOT_MINTED`; o reenvio é rejeitado por `DuplicatePix`; no pagamento em dobro, cada Pix é um intent separado na Nora.
 
-- Implementar `NoraSandbox` com os endpoints reais (createOnRamp, webhook, redeem).
-- Se o BRS de teste estiver numa testnet pública: manter `TestBRS` na rede Besu e usar o sandbox como
-  fonte do evento “Pix recebido + mint confirmado”, reconciliando pelo id do Pix (a reconciliação já compara
-  ledger do emissor × cadeia).
-- Prazo: entrega PD3 em 29/11 — se o acesso não vier até ~27/11, o vídeo apresenta o mock e a Nora como
-  parceria **em negociação** (cenário).
+Resgate (burn → Pix de saída) ainda não usa a API da Nora: o pagamento do resgate continua simulado localmente.
 
-## Rascunho de resposta ao Luigi
+## Configuração
 
-> Oi, Luigi! Obrigado pela disponibilidade, e obrigado, Prof. Jean, pela ponte.
->
-> Somos o grupo do LeaseChain (INE5458/UFSC): contratos de assinatura de veículos B2B numa rede
-> permissionada (Hyperledger Besu/QBFT), em que o pagamento mensal é liquidado em BRS e repartido
-> automaticamente entre a operadora, o fundo de recebíveis que financia a frota e a plataforma.
-> Já temos um protótipo funcionando com um token de teste próprio que simula o fluxo da Nora.
->
-> Gostaríamos de testar, só em sandbox e sem recursos reais:
-> 1. criação de cobrança Pix (on-ramp) com uma referência nossa, e simulação do pagamento;
-> 2. o webhook de Pix recebido/BRS mintado (com o id end-to-end do Pix);
-> 3. o resgate (burn → Pix de saída) e a consulta de supply/reservas de teste.
->
-> Precisaríamos de credenciais de teste, da documentação da API de parceiros e de saber em qual rede o
-> BRS de teste é emitido. Nosso prazo de entrega é domingo, 29/11; se não der tempo, apresentamos a
-> integração como próxima etapa e seguimos depois da disciplina, se fizer sentido para vocês.
->
-> Também queremos confirmar se podemos mencionar a Nora no vídeo da apresentação.
->
-> Obrigado!
-> Carlos Eduardo Botelho e grupo (Luis Felipe Feyh, Pedro Magri, Lucas Ladwig)
+No `.env` (fora do git):
+
+```
+NORA_MODE=sandbox
+NORA_BASE_URL=https://sandbox.api.nora.finance
+NORA_API_KEY=sk_test_...
+```
+
+Opcionais: `NORA_CHAIN` (`base`, `ethereum` ou `polygon`; padrão `base`), `NORA_CHAIN_RPC` (vazio desliga a consulta on-chain), `NORA_WALLET_INDEX` (padrão 20), `NORA_TIMEOUT_SECONDS` (padrão 300).
+
+Verificação rápida:
+
+```bash
+cd services
+node src/cli.ts nora                          # API, carteira, saldo de BRS na Base Sepolia, últimos intents
+node src/cli.ts nora register-wallet 5000000  # registra a carteira de destino (limite em centavos)
+node src/cli.ts nora grant                    # assina o grant no whitelister e envia o txHash para a Nora
+```
+
+Depois de trocar o modo, faça um deploy novo (`make redeploy` ou "New deployment" no painel) para não misturar registros do emissor simulado com os do sandbox.
+
+## Limites conhecidos do sandbox
+
+- Valor mínimo de R$ 5,00. O painel avisa que valores de R$ 5 a R$ 10 disparam cenários de teste (a lista ainda não foi documentada).
+- A resposta do intent não traz o id end-to-end do Pix nem o hash do mint; usamos `pixPayment.txid` e localizamos o mint pela transferência na Base Sepolia.
+- A API key aceita só os IPs cadastrados e expira em 7 dias (03/12/2026).

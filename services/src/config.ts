@@ -29,6 +29,12 @@ export function ensureMnemonic(): string {
   return m;
 }
 
+export const NORA_CHAINS: Record<string, { label: string; rpc: string; explorer: string }> = {
+  base: { label: "Base Sepolia", rpc: "https://sepolia.base.org", explorer: "https://sepolia.basescan.org" },
+  ethereum: { label: "Ethereum Sepolia", rpc: "https://ethereum-sepolia-rpc.publicnode.com", explorer: "https://sepolia.etherscan.io" },
+  polygon: { label: "Polygon Amoy", rpc: "https://rpc-amoy.polygon.technology", explorer: "https://amoy.polygonscan.com" },
+};
+
 export const config = {
   rpcUrl: env("RPC_URL", "http://127.0.0.1:8645"),
   network: env("NETWORK", "besu"),
@@ -38,6 +44,12 @@ export const config = {
   noraMode: env("NORA_MODE", "mock"),
   noraBaseUrl: env("NORA_BASE_URL", ""),
   noraApiKey: env("NORA_API_KEY", ""),
+  noraChain: env("NORA_CHAIN", "base"),
+  noraChainRpc: env("NORA_CHAIN_RPC", NORA_CHAINS[env("NORA_CHAIN", "base")]?.rpc ?? ""),
+  noraBrs: env("NORA_BRS", "0x0000884179F857221EFC49C21BCb94af93CEB125"),
+  noraWalletIndex: Number(env("NORA_WALLET_INDEX", "20")),
+  noraWallet: env("NORA_WALLET", ""),
+  noraTimeoutSeconds: Number(env("NORA_TIMEOUT_SECONDS", "300")),
 };
 
 export type ActorId =
@@ -62,7 +74,9 @@ export const ACTORS: ActorDef[] = [
   { id: "inspector", index: 5, name: "Vistoria Independente SC (fictitious inspector)", org: "VISTORIA", roles: ["INSPECTOR"], how: "EIP-712 attestation via API, relayed" },
   { id: "telematics", index: 6, name: "TeleKm Telemetria (fictitious)", org: "TELEKM", roles: ["TELEMATICS"], how: "EIP-712 attestation via API, relayed" },
   { id: "workshop", index: 7, name: "Oficina Parceira (fictitious workshop)", org: "OFICINA", roles: ["WORKSHOP"], how: "EIP-712 attestation via API, relayed" },
-  { id: "nora", index: 8, name: "Nora Finance — authorized minter (lab mock)", org: "NORA", roles: ["TOKEN_ISSUER"], how: "mints BRS for each Pix received" },
+  config.noraMode === "sandbox"
+    ? { id: "nora", index: 8, name: `Nora bridge — mirrors sandbox BRS from ${NORA_CHAINS[config.noraChain]?.label ?? config.noraChain}`, org: "NORA", roles: ["TOKEN_ISSUER"], how: "credits the vault once Nora's sandbox mint completes" }
+    : { id: "nora", index: 8, name: "Nora Finance — authorized minter (lab mock)", org: "NORA", roles: ["TOKEN_ISSUER"], how: "mints BRS for each Pix received" },
   { id: "fund", index: 9, name: "FIDC Frota Sul — administrator (fictitious)", org: "FIDC", roles: ["FINANCIER"], how: "own node, own transactions" },
   { id: "fundB", index: 10, name: "Another FIDC (fictitious)", org: "FIDCB", roles: ["FINANCIER"], how: "own transactions" },
   { id: "auditor", index: 11, name: "Auditor (read-only)", org: "AUDIT", roles: ["AUDITOR"], how: "reads blocks" },

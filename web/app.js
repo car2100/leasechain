@@ -23,6 +23,10 @@ async function refresh() {
   try {
     const r = await fetch("/api/state");
     S = await r.json();
+    if (S.config?.noraMode === "sandbox") {
+      NAMES.nora = "Nora bridge (sandbox)";
+      $("#banner").textContent = `Test environment — fictitious organizations, Nora sandbox (test BRS on ${S.config.noraChain?.label ?? "testnet"}), no real money or production credentials.`;
+    }
     render();
   } catch (e) {
     $("#netchips").innerHTML = `<span class="chip"><span class="dot off"></span>gateway unreachable</span>`;
@@ -228,11 +232,12 @@ function renderSettlement() {
     <h3><span>Settlement reconciliation <span class="sub">issuer Pix ledger × legal invoices × chain</span></span>
       <span><span class="pill ${rec.status}">${rec.status.toUpperCase()}</span> <button id="reconFix">Run reconciliation (auto-repair)</button></span></h3>
     <div class="totals">
-      <div class="total"><div class="lbl">Issuer reserve (reais)</div><div class="val">${brl(tot.reserveCents)}</div></div>
+      <div class="total"><div class="lbl">${S.config.noraMode === "sandbox" ? "Nora reserve (reais)" : "Issuer reserve (reais)"}</div><div class="val">${brl(tot.reserveCents)}</div></div>
       <div class="total"><div class="lbl">BRS supply on-chain</div><div class="val">${brl(tot.brsSupply)}</div></div>
       <div class="total"><div class="lbl">Pix received, not minted</div><div class="val">${brl(tot.unmintedCents)}</div></div>
       <div class="total"><div class="lbl">Vault balance</div><div class="val">${brl(tot.vault)}</div></div>
       <div class="total"><div class="lbl">Redeemed by Pix</div><div class="val">${brl(tot.payoutsCents)}</div></div>
+      ${tot.backingCents != null ? `<div class="total"><div class="lbl">Nora BRS on ${esc(tot.backingLabel)}</div><div class="val">${brl(tot.backingCents)}</div></div>` : ""}
     </div>
     ${rec.findings.map((f) => `<div class="finding"><div><span class="pill ${f.level}">${f.level.toUpperCase()}</span></div>
       <div><b>${esc(f.code)}</b>${f.subId ? ` <span class="sub">#${f.subId} · period ${f.period}</span>` : ""} — ${esc(f.message)}${f.action ? `<div class="action">→ ${esc(f.action)}</div>` : ""}</div></div>`).join("")}
@@ -240,8 +245,8 @@ function renderSettlement() {
   <div class="grid2">
     <div class="card">
       <h3>Issuer ledger <span class="sub">Nora (${esc(S.config.noraMode)})</span></h3>
-      <div class="scroll"><table><tr><th>Pix end-to-end id</th><th>Period</th><th class="num">Amount</th><th>Status</th></tr>
-      ${S.nora.pix.map((p) => `<tr><td class="mono">${esc(p.e2eId)}</td><td>${p.period}</td><td class="num">${brl(p.amountCents)}</td>
+      <div class="scroll"><table><tr><th>${S.config.noraMode === "sandbox" ? "Pix txid / Nora intent" : "Pix end-to-end id"}</th><th>Period</th><th class="num">Amount</th><th>Status</th></tr>
+      ${S.nora.pix.map((p) => `<tr><td class="mono">${esc(p.e2eId)}${p.intentId ? `<div class="sub">intent ${esc(short(p.intentId, 13))}${p.chainMintTx && S.config.noraChain ? ` · <a href="${S.config.noraChain.explorer}/tx/${p.chainMintTx}" target="_blank" rel="noopener">mint on ${esc(S.config.noraChain.label)}</a>` : ""}</div>` : ""}</td><td>${p.period}</td><td class="num">${brl(p.amountCents)}</td>
         <td><span class="pill ${p.status === "MINTED" ? "ok" : "warn"}">${p.status}</span>${p.attempts > 1 ? ` <span class="sub">${p.attempts} attempts</span>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">no Pix yet</td></tr>`}
       </table></div>
     </div>
