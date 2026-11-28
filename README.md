@@ -42,31 +42,38 @@ with the ledger.
 
 ## Run it
 
-Prerequisites: Docker + Compose, Node ≥ 22.18 (runs `.ts` directly), Foundry (`~/.foundry/bin`), Python 3.
+Prerequisites: Docker + Compose v2, Node ≥ 22.18 (runs `.ts` directly), Foundry, Python 3, git, curl.
+Windows: run everything inside WSL2 with Docker Desktop's WSL integration. `make doctor` checks all of it.
 
 ```bash
-make install      # submodules + npm ci
-make test         # 28 contract tests (scenarios + fuzz)
-make up           # generate keys/genesis once, start 4 validators + RPC (127.0.0.1:8645)
-make deploy       # deploy the 9 contracts, register the fictitious organizations
+git clone --recurse-submodules https://github.com/car2100/leasechain.git && cd leasechain
+make setup        # doctor + submodules + npm ci + keys/genesis + 4 validators and RPC (127.0.0.1:8645) + deploy
 make dashboard    # http://127.0.0.1:4100  — run the story step by step
 make demo         # …or run the whole story in the terminal
+make test         # 28 contract tests (scenarios + fuzz)
 make scenarios    # unit-economics scenarios
 ```
 
+No account or `.env` is needed: by default the Nora issuer is a local mock. The real Nora sandbox is optional
+(`NORA_MODE=sandbox`, see [docs/NORA.md](docs/NORA.md) and `.env.example`).
+
 “New deployment” in the dashboard (or `make redeploy`) deploys a fresh suite on the same chain, so the
-story can be recorded again from step 1. No Docker? `make anvil` in one terminal and `make anvil-demo`
-in another runs the same flow on a single-node dev chain.
+story can be recorded again from step 1. `make clean-chain` wipes the chain. No Docker? `make anvil` in one
+terminal and `make anvil-demo` in another runs the same flow on a single-node dev chain.
+
+Working with an AI coding agent: [AGENTS.md](AGENTS.md) explains the layout, modes, conventions and
+troubleshooting.
 
 ## Repository
 
 ```
 contracts/   Foundry project: src/ (9 contracts), test/ (scenarios, conservation fuzz)
 network/     setup.sh (besu operator generate-blockchain-config) + docker-compose.yml
-services/    gateway, indexer, reconciliation, Nora mock, demo steps, HTTP server
+services/    gateway, indexer, reconciliation, Nora adapter (mock or sandbox), demo steps, HTTP server
 web/         dashboard (static HTML/JS, no build)
 scenarios/   unit_economics.py — Section 15 of the white paper, with sensitivity
 docs/        traceability (white paper → code, failure paths), Nora integration
+scripts/     doctor.sh (prerequisite check)
 ```
 
 ## Status of the Nora integration

@@ -33,7 +33,7 @@ NORA_BASE_URL=https://sandbox.api.nora.finance
 NORA_API_KEY=sk_test_...
 ```
 
-Opcionais: `NORA_CHAIN` (`base`, `ethereum` ou `polygon`; padrão `base`), `NORA_CHAIN_RPC` (vazio desliga a consulta on-chain), `NORA_WALLET_INDEX` (padrão 20), `NORA_TIMEOUT_SECONDS` (padrão 300).
+Opcionais: `NORA_WALLET` (endereço da carteira de destino; sem ele, a carteira é derivada da seed no índice `NORA_WALLET_INDEX`), `NORA_CHAIN` (`base`, `ethereum` ou `polygon`; padrão `base`), `NORA_CHAIN_RPC` (vazio desliga a consulta on-chain), `NORA_WALLET_INDEX` (padrão 20), `NORA_TIMEOUT_SECONDS` (padrão 300).
 
 Verificação rápida:
 
@@ -45,6 +45,17 @@ node src/cli.ts nora grant                    # assina o grant no whitelister e 
 ```
 
 Depois de trocar o modo, faça um deploy novo (`make redeploy` ou "New deployment" no painel) para não misturar registros do emissor simulado com os do sandbox.
+
+## Rodar o modo sandbox em outro computador (colegas do grupo)
+
+O modo padrão (`mock`) não precisa de conta nenhuma. Para usar a Nora de verdade:
+
+1. O Carlos convida o seu e-mail em app.nora.finance → Team → Invite member (organização INE5458, ambiente Sandbox).
+2. Aceite o convite, vá em API Keys → Create API key e libere o seu IP público em "IP access".
+3. `cp .env.example .env` e preencha `NORA_MODE=sandbox` e `NORA_API_KEY`. Mantenha `NORA_WALLET=0xE56A12dd637b29D93136e2b376aC9B94543c570d`, a carteira do grupo já autorizada.
+4. `cd services && node src/cli.ts nora` deve mostrar a carteira `active synced`. Depois `make redeploy` e `make demo`.
+
+Ninguém precisa da seed do Carlos: a carteira só recebe os mints, e o adaptador usa apenas o endereço. A seed só é necessária para registrar carteiras novas ou assinar outro grant.
 
 ## Limites conhecidos do sandbox
 
