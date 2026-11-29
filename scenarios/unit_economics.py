@@ -97,8 +97,8 @@ SCENARIOS = [
 
 PARTNERSHIPS = [
     {"partner": "Nora Finance (BRS issuer)", "role": "Mint/redeem BRS via Pix; token-issuer validator",
-     "status": "Sandbox requested through Prof. Jean (Nov 2026); no agreement or credentials yet",
-     "in_prototype": "TestBRS + local Nora mock (same mint-per-Pix flow)"},
+     "status": "Sandbox integrated",
+     "in_prototype": "Nora sandbox mint on Base Sepolia, relayed 1:1 via TestBRS"},
     {"partner": "Fund-financed operator (first customer)", "role": "Pays platform fee; runs a validator",
      "status": "Target profile only (public example: Fever Fleet / Fleeter Auto FIDC) — not contacted",
      "in_prototype": "Fictitious 'Frota Sul Locações'"},
